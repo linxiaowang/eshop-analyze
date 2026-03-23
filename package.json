@@ -14,8 +14,11 @@
   },
   "dependencies": {
     "@vueuse/core": "catalog:frontend",
+    "echarts": "catalog:frontend",
     "vue": "catalog:frontend",
-    "vue-router": "catalog:frontend"
+    "vue-echarts": "catalog:frontend",
+    "vue-router": "catalog:frontend",
+    "xlsx": "catalog:frontend"
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:dev",

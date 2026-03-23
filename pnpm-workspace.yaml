@@ -30,8 +30,11 @@ catalogs:
     vue-tsc: ^3.2.5
   frontend:
     '@vueuse/core': ^14.2.1
+    echarts: ^6.0.0
     vue: ^3.5.29
+    vue-echarts: ^8.0.1
     vue-router: ^5.0.3
+    xlsx: ^0.18.5
 onlyBuiltDependencies:
   - esbuild
   - simple-git-hooks
