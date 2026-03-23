@@ -565,7 +565,7 @@ function calculateSupplierStats(products: Product[]): SupplierStat[] {
 }
 
 // 计算全局统计
-function calculateStats(products: Product()) {
+function calculateStats(products: Product[]): {
   if (products.length === 0) {
     return {
       total: 0,
@@ -822,6 +822,7 @@ git commit -m "feat: implement export functionality"
 import { ref, computed } from 'vue'
 import type { Ref } from 'vue'
 import type { Product, AnalysisData, FilterOptions, AnalysisTab } from '~/types/product'
+import * as XLSX from 'xlsx'
 import { parseExcelData } from '~/utils/parser'
 import { analyzeProducts, applyFilters, sortProducts } from '~/utils/analyzer'
 import { extractKeywords } from '~/utils/keywords'
@@ -1582,6 +1583,7 @@ git commit -m "feat: add Dashboard component"
 ```vue
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
 
 interface FilterOption {
   value: string
@@ -1641,13 +1643,13 @@ function resetFilters() {
   emit('reset')
 }
 
-// 防抖搜索
-let searchTimeout: ReturnType<typeof setTimeout>
+// 防抖搜索 (300ms延迟，符合性能要求)
+const debouncedSearch = useDebounceFn(() => {
+  emit('update:search', searchInput.value)
+}, 300)
+
 function handleSearchInput() {
-  clearTimeout(searchTimeout)
-  searchTimeout = setTimeout(() => {
-    emit('update:search', searchInput.value)
-  }, 300)
+  debouncedSearch()
 }
 </script>
 
