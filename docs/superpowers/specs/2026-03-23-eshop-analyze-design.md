@@ -71,25 +71,59 @@
 interface Product {
   id: string
   title: string          // 产品标题
-  price: number          // 价格
-  sales: number          // 销量
+  price: number          // 价格 (CNY)
+  sales: number          // 销量（近30天）
   category: string       // 分类
   supplier: string       // 供应商名称
   supplierUrl: string    // 供应商链接
-  keywords: string[]     // 提取的关键词
+  imageUrl?: string      // 产品图片（可选）
+  minOrderQuantity?: number  // 最小起订量（可选）
+  rating?: number        // 评分 0-5（可选）
 }
 ```
 
 ### 分析数据
 
 ```typescript
+// 价格区间桶
+interface PriceBucket {
+  range: string          // 如 "0-100", "100-500"
+  min: number
+  max: number
+  count: number
+}
+
+// 分类统计
+interface CategoryStat {
+  category: string
+  count: number
+  avgPrice: number
+  totalSales: number
+}
+
+// 供应商统计
+interface SupplierStat {
+  supplier: string
+  productCount: number
+  avgPrice: number
+  totalSales: number
+}
+
+// 关键词统计
+interface KeywordStat {
+  keyword: string
+  count: number
+  avgPrice: number
+}
+
+// 完整分析数据
 interface AnalysisData {
   products: Product[]
   stats: {
     total: number
     avgPrice: number
     totalSales: number
-    priceRange: [number, number]
+    priceRange: [number, number]  // [min, max]
   }
   priceDistribution: PriceBucket[]
   categoryStats: CategoryStat[]
@@ -123,6 +157,43 @@ Excel 文件 → SheetJS 解析 → 原始数据数组
 | xlsx | Excel 文件解析 |
 | echarts | 数据可视化 |
 | vue-echarts | Vue 3 的 ECharts 封装 |
+
+## 数据验证规则
+
+| 字段 | 验证规则 | 错误提示 |
+|------|---------|---------|
+| price | 数字，0-1000000 | "价格必须在0-1000000之间" |
+| sales | 整数，≥0 | "销量不能为负数" |
+| category | 非空字符串，≤100字符 | "分类不能为空" |
+| title | 非空字符串，≤500字符 | "产品标题不能为空" |
+| rating | 数字，0-5 | "评分必须在0-5之间" |
+
+**数据清洗规则：**
+- 价格字段去除货币符号和千分位符
+- 空值字段设为默认值（数字为0，字符串为"-"）
+- 跳过关键字段缺失的行并记录
+
+## 性能要求
+
+| 指标 | 要求 |
+|------|------|
+| 最大文件大小 | 50MB |
+| 图表渲染时间 | <1s |
+| 列表分页大小 | 50条/页 |
+| 筛选响应时间 | <500ms |
+| 关键词提取 | 使用简单分词，避免复杂NLP |
+
+**优化措施：**
+- 虚拟滚动处理大列表
+- 图表懒加载
+- 防抖处理筛选输入
+
+## 安全考虑
+
+- 输出时转义HTML，防止XSS
+- 文件大小限制防止内存溢出
+- 仅读取Excel数据，不执行宏
+- 本地处理，数据不上传服务器
 
 ## 错误处理
 
@@ -160,6 +231,12 @@ Excel 文件 → SheetJS 解析 → 原始数据数组
 - 标题关键词提取与统计
 - 热门关键词 TOP 20
 - 关键词与价格/销量关联
+
+**关键词提取算法：**
+- 按空格、逗号等常见分隔符分词
+- 过滤常见停用词（的、了、是、with、for等）
+- 统计词频，取TOP 20
+- 计算每个关键词对应产品的平均价格
 
 ## 导出功能
 
