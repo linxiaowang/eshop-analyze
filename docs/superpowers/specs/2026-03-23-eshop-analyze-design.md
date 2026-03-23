@@ -65,20 +65,45 @@
 
 ## 数据结构
 
-### 产品数据
+### Excel 字段映射
+
+| Excel 列名 | 字段名 | 类型 | 必填 | 说明 |
+|-----------|-------|------|------|------|
+| 供应商名称 | supplierName | string | ✓ | 供应商名称 |
+| 产品名称 | productName | string | ✓ | 产品标题 |
+| 产品分类 | category | string | ✓ | 产品分类 |
+| 功率 | power | string | | 功率规格 |
+| 频率 | frequency | string | | 频率范围 |
+| 价格 | price | string | ✓ | 如 "US$10", "US$150-220" |
+| MOQ | moq | string | | 如 "最低起订量：1 piece" |
+| 已售 | sales | string | | 如 "已售9件" 或空 |
+| 产品URL | productUrl | string | ✓ | 产品链接 |
+| 供应商URL | supplierUrl | string | ✓ | 供应商链接 |
+| 来源 | source | string | | 数据来源 |
+| 描述 | description | string | | 产品描述 |
+| 评分 | rating | string | | 如 "4.7/5.0(423)" |
+
+### 产品数据（解析后）
 
 ```typescript
 interface Product {
-  id: string
-  title: string          // 产品标题
-  price: number          // 价格 (CNY)
-  sales: number          // 销量（近30天）
-  category: string       // 分类
-  supplier: string       // 供应商名称
-  supplierUrl: string    // 供应商链接
-  imageUrl?: string      // 产品图片（可选）
-  minOrderQuantity?: number  // 最小起订量（可选）
-  rating?: number        // 评分 0-5（可选）
+  id: string              // 由产品URL生成或索引
+  productName: string     // 产品名称
+  category: string        // 产品分类
+  priceMin: number        // 最低价格（USD）
+  priceMax: number        // 最高价格（USD，若为单价格则与min相同）
+  priceAvg: number        // 平均价格
+  sales: number           // 销量（0表示未显示）
+  supplierName: string    // 供应商名称
+  supplierUrl: string     // 供应商链接
+  productUrl: string      // 产品链接
+  power?: string          // 功率规格
+  frequency?: string      // 频率范围
+  moq?: number            // 最小起订量
+  rating?: number         // 评分 0-5
+  ratingCount?: number    // 评分数
+  source?: string         // 来源
+  description?: string    // 描述
 }
 ```
 
@@ -87,7 +112,7 @@ interface Product {
 ```typescript
 // 价格区间桶
 interface PriceBucket {
-  range: string          // 如 "0-100", "100-500"
+  range: string          // 如 "$0-100", "$100-500"
   min: number
   max: number
   count: number
@@ -97,13 +122,13 @@ interface PriceBucket {
 interface CategoryStat {
   category: string
   count: number
-  avgPrice: number
+  avgPrice: number       // 平均价格（使用priceAvg）
   totalSales: number
 }
 
 // 供应商统计
 interface SupplierStat {
-  supplier: string
+  supplierName: string
   productCount: number
   avgPrice: number
   totalSales: number
@@ -121,9 +146,9 @@ interface AnalysisData {
   products: Product[]
   stats: {
     total: number
-    avgPrice: number
+    avgPrice: number       // 全局平均价格
     totalSales: number
-    priceRange: [number, number]  // [min, max]
+    priceRange: [number, number]  // [min, max] 使用最低价
   }
   priceDistribution: PriceBucket[]
   categoryStats: CategoryStat[]
@@ -136,6 +161,10 @@ interface AnalysisData {
 
 ```
 Excel 文件 → SheetJS 解析 → 原始数据数组
+                  ↓
+              字段映射（Excel列 → 产品字段）
+                  ↓
+              数据解析（价格、销量、评分等）
                   ↓
               数据清洗（空值、格式转换）
                   ↓
@@ -150,6 +179,54 @@ Excel 文件 → SheetJS 解析 → 原始数据数组
       图表展示      ProductList
 ```
 
+## 数据解析规则
+
+### 价格解析
+| 原始格式 | 解析结果 |
+|---------|---------|
+| `US$10` | priceMin=10, priceMax=10, priceAvg=10 |
+| `US$150-220` | priceMin=150, priceMax=220, priceAvg=185 |
+| `US$3,266.67-3,550.73` | priceMin=3266.67, priceMax=3550.73, priceAvg=3408.7 |
+
+**解析步骤：**
+1. 移除 `US$` 前缀
+2. 移除千分位逗号
+3. 检测是否有 `-` 分隔符
+4. 若有范围，取 min/max；否则两者相等
+5. priceAvg = (min + max) / 2
+
+### 销量解析
+| 原始格式 | 解析结果 |
+|---------|---------|
+| `已售9件` | sales=9 |
+| `已售100+件` | sales=100 |
+| 空值 | sales=0 |
+
+**解析步骤：**
+1. 提取数字部分（使用正则 `\d+`）
+2. 若无匹配，返回 0
+
+### 评分解析
+| 原始格式 | 解析结果 |
+|---------|---------|
+| `4.7/5.0(423)` | rating=4.7, ratingCount=423 |
+| `5.0/5.0(1)` | rating=5.0, ratingCount=1 |
+| 空值 | rating=undefined |
+
+**解析步骤：**
+1. 使用正则 `(\d+\.?\d*)/5\.0\((\d+)\)` 匹配
+2. 第一组为评分，第二组为评分数
+
+### MOQ 解析
+| 原始格式 | 解析结果 |
+|---------|---------|
+| `最低起订量：1 piece` | moq=1 |
+| `最低起订量：2 pieces` | moq=2 |
+| 空值 | moq=undefined |
+
+**解析步骤：**
+1. 提取数字部分（使用正则 `\d+`）
+
 ## 依赖库
 
 | 库 | 用途 |
@@ -162,16 +239,19 @@ Excel 文件 → SheetJS 解析 → 原始数据数组
 
 | 字段 | 验证规则 | 错误提示 |
 |------|---------|---------|
-| price | 数字，0-1000000 | "价格必须在0-1000000之间" |
+| productName | 非空字符串，≤500字符 | "产品名称不能为空" |
+| priceMin | 数字，0-1000000 | "价格必须在0-1000000之间" |
+| priceMax | 数字，≥priceMin | "最高价不能低于最低价" |
 | sales | 整数，≥0 | "销量不能为负数" |
 | category | 非空字符串，≤100字符 | "分类不能为空" |
-| title | 非空字符串，≤500字符 | "产品标题不能为空" |
 | rating | 数字，0-5 | "评分必须在0-5之间" |
 
 **数据清洗规则：**
-- 价格字段去除货币符号和千分位符
+- 价格为 USD，移除 `US$` 前缀和千分位逗号
 - 空值字段设为默认值（数字为0，字符串为"-"）
-- 跳过关键字段缺失的行并记录
+- 跳过必填字段缺失的行（productName、category、price）并记录警告
+
+**必需字段：** productName, category, price, productUrl, supplierUrl
 
 ## 性能要求
 
@@ -275,8 +355,10 @@ Excel 文件 → SheetJS 解析 → 原始数据数组
 - 关键词与价格/销量关联
 
 **关键词提取算法：**
-- 按空格、逗号等常见分隔符分词
-- 过滤常见停用词（的、了、是、with、for等）
+- 产品名称包含中文和英文混合
+- 中文按字符/词语分割（2-4字连续片段）
+- 英文按空格分词
+- 过滤常见停用词（的、了、是、with、for、and、RF、MHz、GHz等无意义词）
 - 统计词频，取TOP 20
 - 计算每个关键词对应产品的平均价格
 
